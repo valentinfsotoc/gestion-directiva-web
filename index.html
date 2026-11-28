@@ -183,7 +183,14 @@ table.tabla input,table.tabla textarea{border:1px solid var(--line);background:v
 .adjs.cmp .adj-v{width:44px;height:44px}.adj-v.otro{cursor:default;opacity:.75}
 .adj-v img{width:100%;height:100%;object-fit:cover;display:block}.adj-ic{font-size:.72rem;font-weight:700;color:var(--muted)}
 .adj-t{display:flex;flex-direction:column;gap:2px;min-width:0}.adj-t>.small:first-child{overflow-wrap:anywhere}.adjs.cmp .adj-t{display:none}
-.lamina{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;margin:12px 0}.lamina svg{display:block;width:100%;height:auto}
+.lamina{position:relative;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;margin:12px 0}.lamina svg{display:block;width:100%;height:auto}
+.lamina text{pointer-events:none}.lamina text.pt{pointer-events:auto}.lamina [data-a]{cursor:pointer}.lamina [data-a]:focus{outline:3px solid var(--accent,#e0a526);outline-offset:-3px}
+.lamina circle[data-p]:hover{stroke:#1b201a;stroke-width:3}
+.lam-tip{position:absolute;z-index:5;max-width:320px;background:#1b201a;color:#fff;font-size:.82rem;line-height:1.35;padding:8px 10px;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none}
+.lam-tip .muted{color:#c9cec4}.lam-tip b.nm{font-weight:600}
+.lam-tip i,.lamina-ls i,.hoja i.pt-lic,.hoja i.pt-perm,.hoja i.pt-sol{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+i.pt-lic{background:#b83227}i.pt-perm{background:#cf7f00}i.pt-sol{border:2px solid #cf7f00;width:7px!important;height:7px!important}
+@media (max-width:700px){.lamina{overflow-x:auto}.lamina svg{width:860px;max-width:none}}
 @page{size:landscape;margin:8mm}
 @media print{body.imp-lam *{visibility:hidden!important}body.imp-lam #lamina,body.imp-lam #lamina *{visibility:visible!important}body.imp-lam #lamina{position:fixed;left:0;top:0;width:100%;border:0;margin:0}}
 .tabla{overflow:auto}.tabla table{border-collapse:collapse;font-size:.82rem}.tabla td{border:1px solid var(--line);padding:4px 8px;vertical-align:top;white-space:nowrap}
@@ -1916,19 +1923,23 @@ function pResumen(P){
 const GRUPOS_L=[['doc','Docentes'],['asi','Asistentes de la educación'],['dir','Equipo directivo'],['otro','Otros']];
 const PRIO_L={sol:1,perm:2,lic:3};let TODOS_L=[];
 const COL_L={lic:'#b83227',perm:'#cf7f00',sol:'#cf7f00'};
-function grupoEst(e){const n=nrm(e);return /directiv/.test(n)?'dir':/docen|educador|profesor/.test(n)?'doc':/asisten|auxiliar|administrativ|paradoc/.test(n)?'asi':'otro'}
+/* El estamento sale de la columna «Estamento» de la hoja Funcionarios. Solo si viene vacía o no se reconoce, se deduce del cargo. */
+const RE_DIR=/\b(director|directora|subdirector|subdirectora|inspector general|inspectora general|jefe (de )?utp|jefa (de )?utp|jefe tecnic|jefa tecnic)/;
+function grupoDe(e){const n=nrm(e);return /directiv/.test(n)?'dir':/docen|educador|profesor/.test(n)?'doc':/asisten|auxiliar|administrativ|paradoc|tecnic|psicolog|fonoaudiolog|trabajador social|manipulador|portero|chofer|conductor|secretari/.test(n)?'asi':''}
+function grupoEst(e,cargo){const g=grupoDe(e);if(g)return g;const c=nrm(cargo);return RE_DIR.test(c)?'dir':grupoDe(cargo)||'otro'}
+function origenEst(f){return grupoDe(f.estamento)?'columna «Estamento»: '+f.estamento:f.cargo&&grupoEst('',f.cargo)!=='otro'?'deducido del cargo «'+f.cargo+'» (la columna «Estamento» está vacía)':'sin estamento reconocible'}
 function lunesDe(f){const d=new Date(f+'T12:00:00').getDay();return masDias(f,d===0?1:d===6?2:1-d)}
 /* quién falta cada día de la semana, separado en mañana y tarde: C[grupo][día][0|1] = {nombre: 'lic'|'perm'|'sol'} */
 function ausLamina(P,lunes){
-  const est={},dot={doc:0,asi:0,dir:0,otro:0};
-  P.func.forEach(f=>{const g=grupoEst(f.estamento);est[nrm(f.nombre)]=g;dot[g]++});
-  const dias=[0,1,2,3,4].map(i=>masDias(lunes,i)),C={};
+  const est={},dot={doc:0,asi:0,dir:0,otro:0},miem={doc:[],asi:[],dir:[],otro:[]},ficha={};
+  P.func.forEach(f=>{const g=grupoEst(f.estamento,f.cargo);est[nrm(f.nombre)]=g;dot[g]++;miem[g].push(f);ficha[nrm(f.nombre)]=f});
+  const dias=[0,1,2,3,4].map(i=>masDias(lunes,i)),C={},det={};
   GRUPOS_L.forEach(g=>{C[g[0]]=dias.map(()=>[{},{}])});
-  const marcar=(o,ini,fin,mit,tipo)=>{if(!ini||!o.nombre)return;dias.forEach((d,i)=>{if(d<ini||d>(fin||ini))return;const c=C[est[nrm(o.nombre)]||'otro'][i];mit.forEach(m=>{const p=c[m][o.nombre];if(!p||PRIO_L[tipo]>PRIO_L[p])c[m][o.nombre]=tipo})})};
-  P.lic.forEach(l=>marcar(l,l.ini,l.fin,[0,1],'lic'));
-  P.perm.forEach(p=>{const e=nrm(p.estado);if(/rechaz|anulad/.test(e))return;const j=nrm(p.jornada);marcar(p,p.ini,p.fin,/manana/.test(j)?[0]:/tarde/.test(j)?[1]:[0,1],/solicit|pendient/.test(e)?'sol':'perm')});
+  const marcar=(o,ini,fin,mit,tipo,d0)=>{if(!ini||!o.nombre)return;const gr=est[nrm(o.nombre)]||'otro';dias.forEach((d,i)=>{if(d<ini||d>(fin||ini))return;const c=C[gr][i];mit.forEach(m=>{const p=c[m][o.nombre];if(!p||PRIO_L[tipo]>PRIO_L[p]){c[m][o.nombre]=tipo;det[gr+'|'+i+'|'+m+'|'+o.nombre]=Object.assign({tipo:tipo,ini:ini,fin:fin||ini},d0)}})})};
+  P.lic.forEach(l=>marcar(l,l.ini,l.fin,[0,1],'lic',{que:'Licencia médica',estado:l.estado,reemplazo:l.reemplazo,pend:l.pend}));
+  P.perm.forEach(p=>{const e=nrm(p.estado);if(/rechaz|anulad/.test(e))return;const j=nrm(p.jornada);marcar(p,p.ini,p.fin,/manana/.test(j)?[0]:/tarde/.test(j)?[1]:[0,1],/solicit|pendient/.test(e)?'sol':'perm',{que:p.tipo||'Permiso',jornada:p.jornada,estado:p.estado,pend:p.pend})});
   const hay=g=>C[g].some(d=>d.some(m=>Object.keys(m).length));
-  return {dias,C,dot,grupos:GRUPOS_L.filter(g=>g[0]!=='otro'?(dot[g[0]]>0||hay(g[0])):hay(g[0]))};
+  return {dias,C,dot,det,miem,ficha,grupos:GRUPOS_L.filter(g=>g[0]!=='otro'?(dot[g[0]]>0||hay(g[0])):hay(g[0]))};
 }
 function tituloSemanaL(lunes){const v=masDias(lunes,4),a=lunes.split('-'),b=v.split('-');return 'Semana del '+Number(a[2])+(a[1]!==b[1]?' de '+MESES[Number(a[1])-1]:'')+' al '+Number(b[2])+' de '+MESES[Number(b[1])-1]+' de '+b[0]}
 function mezclaHex(a,b,t){const p=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)),x=p(a),y=p(b);return '#'+x.map((v,i)=>Math.round(v+(y[i]-v)*t).toString(16).padStart(2,'0')).join('')}
@@ -1936,9 +1947,11 @@ function lineasTxt(txt,max){const o=[];String(txt).split(/\s+/).forEach(w=>{cons
 /* nombre breve para la lámina: nombre y la inicial del apellido; si se repite en el personal, nombre y apellido */
 function nombreLam(n,todos){const t=String(n).trim().split(/\s+/);if(t.length<2)return t[0]||'';const c=t[0]+' '+t[1].charAt(0)+'.';return todos.filter(x=>{const u=String(x).trim().split(/\s+/);return u.length>1&&u[0]+' '+u[1].charAt(0)+'.'===c}).length>1?t[0]+' '+t[1]:c}
 function nombreCorto(n){const t=String(n).trim().split(/\s+/);const s=t.length>2?t[0]+' '+t[1]+' '+t[2].charAt(0)+'.':t.join(' ');return s.length>24?s.slice(0,23)+'…':s}
-function svgLamina(P,lunes,conNombres){
+function svgLamina(P,lunes,conNombres,inter){
   TODOS_L=P.func.map(f=>f.nombre).concat(P.lic.map(l=>l.nombre),P.perm.map(p=>p.nombre));
-  const A=ausLamina(P,lunes),W=1600,H=1000,pr=/^#[0-9a-f]{6}$/i.test((S.perfil.colores||{}).primario)?S.perfil.colores.primario:'#2f5d7c';
+  const A=ausLamina(P,lunes);if(inter)LAM={A:A,lunes:lunes};
+  const ac=(k,extra)=>inter?' data-a="lam-ver" data-c="'+k+'"'+(extra||''):'',ap=(k,n)=>inter?' data-a="lam-ver" data-c="'+k+'" data-p="'+esc(n)+'"':'';
+  const W=1600,H=1000,pr=/^#[0-9a-f]{6}$/i.test((S.perfil.colores||{}).primario)?S.perfil.colores.primario:'#2f5d7c';
   const tinta=lum(pr)>0.45?'#1a1a1a':'#ffffff',X0=40,LW=270,CW=(W-X0*2-LW)/5,Y0=176,HD=60,FOOT=118;
   const filas=Math.max(1,A.grupos.length*2),RH=Math.min(170,Math.floor((H-Y0-HD-FOOT)/filas)),hoy=hoyISO();
   const t=(x,y,s,o)=>'<text x="'+x+'" y="'+y+'"'+(o||'')+'>'+esc(s)+'</text>';
@@ -1957,7 +1970,7 @@ function svgLamina(P,lunes,conNombres){
   /* filas: por estamento, mañana y tarde */
   A.grupos.forEach((gr,gi)=>{
     const y0=Y0+HD+gi*2*RH,dot=A.dot[gr[0]];
-    g+='<rect x="'+X0+'" y="'+(y0+3)+'" width="'+(LW-96)+'" height="'+(2*RH-6)+'" rx="8" fill="#f3f4f0"/>';
+    g+='<rect x="'+X0+'" y="'+(y0+3)+'" width="'+(LW-96)+'" height="'+(2*RH-6)+'" rx="8" fill="#f3f4f0"'+(inter?' data-a="lam-grupo" data-g="'+gr[0]+'" tabindex="0" role="button" aria-label="Quiénes son: '+esc(gr[1])+'"':'')+'/>';
     const ln=lineasTxt(gr[1],13),sub=gr[0]==='otro'?['No figuran en','«Funcionarios»']:[dot?'Dotación: '+dot:'Sin dotación'],yl=y0+RH-((ln.length+sub.length)*22)/2+16;
     ln.forEach((x,k)=>{g+=t(X0+14,yl+k*25,x,' font-size="21" font-weight="700" fill="#1b201a"')});
     sub.forEach((x,k)=>{g+=t(X0+14,yl+ln.length*25+4+k*19,x,' font-size="15" fill="#5b6459"')});
@@ -1966,7 +1979,8 @@ function svgLamina(P,lunes,conNombres){
       g+=t(X0+LW-84,y+RH/2+6,m?'Tarde':'Mañana',' font-size="16" fill="#5b6459"');
       A.dias.forEach((d,i)=>{
         const x=X0+LW+i*CW,M=A.C[gr[0]][i][m],N=Object.keys(M).sort((a,b)=>PRIO_L[M[b]]-PRIO_L[M[a]]||a.localeCompare(b)),n=N.length,r=dot?n/dot:(n?1:0);
-        g+='<rect x="'+(x+3)+'" y="'+(y+3)+'" width="'+(CW-6)+'" height="'+(RH-6)+'" rx="8" fill="'+(n?mezclaHex('#fdf0ec','#f1b3a5',Math.min(1,r*3)):'#fafbf8')+'" stroke="'+(d===hoy?pr:'#d5d9cf')+'" stroke-width="'+(d===hoy?2.5:1)+'"/>';
+        const kc=gr[0]+'|'+i+'|'+m;
+        g+='<rect x="'+(x+3)+'" y="'+(y+3)+'" width="'+(CW-6)+'" height="'+(RH-6)+'" rx="8" fill="'+(n?mezclaHex('#fdf0ec','#f1b3a5',Math.min(1,r*3)):'#fafbf8')+'" stroke="'+(d===hoy?pr:'#d5d9cf')+'" stroke-width="'+(d===hoy?2.5:1)+'"'+(n?ac(kc,' tabindex="0" role="button" aria-label="'+esc(gr[1]+', '+DIAS[new Date(d+'T12:00:00').getDay()]+' '+(m?'tarde':'mañana')+': '+n+(n===1?' ausente':' ausentes'))+'"'):'')+'/>';
         g+='<text x="'+(x+16)+'" y="'+(y+42)+'"><tspan font-size="34" font-weight="700" fill="'+(n?'#8f2d1f':'#a3aa9f')+'">'+n+'</tspan>'+(dot?'<tspan font-size="16" fill="#5b6459"> de '+dot+'</tspan>':'')+'</text>';
         if(!n)return;
         if(conNombres){
@@ -1974,14 +1988,14 @@ function svgLamina(P,lunes,conNombres){
           const maxL=Math.max(1,Math.floor((RH-50)/19)),anchoC=Math.floor((CW-30)/8.1),L=[[]];let largo=0,k=0;
           for(;k<N.length;k++){const nm=nombreLam(N[k],TODOS_L)+(k<N.length-1?',':''),len=nm.length+1;
             if(largo+len>anchoC&&L[L.length-1].length){if(L.length===maxL)break;L.push([]);largo=0}
-            L[L.length-1].push([nm,M[N[k]]]);largo+=len}
+            L[L.length-1].push([nm,M[N[k]],N[k]]);largo+=len}
           if(k<N.length){const u=L[L.length-1],resto=()=>' y '+(N.length-k)+' más';while(u.length>1&&u.reduce((a,b)=>a+b[0].length+1,0)+resto().length>anchoC){u.pop();k--}u.push([resto().trim(),'mas'])}
-          L.forEach((fila,j)=>{g+='<text x="'+(x+16)+'" y="'+(y+64+j*19)+'" font-size="15">'+fila.map((e,q)=>'<tspan'+(q?' dx="4"':'')+' fill="'+(e[1]==='lic'?'#9e2a1f':e[1]==='mas'?'#5b6459':'#8a5600')+'"'+(e[1]==='sol'||e[1]==='mas'?' font-style="italic"':'')+(e[1]==='lic'?' font-weight="700"':'')+'>'+esc(e[0])+'</tspan>').join('')+'</text>'});
+          L.forEach((fila,j)=>{g+='<text x="'+(x+16)+'" y="'+(y+64+j*19)+'" font-size="15"'+(inter?' class="pt"':'')+'>'+fila.map((e,q)=>'<tspan'+(q?' dx="4"':'')+(e[1]==='mas'?ac(kc):ap(kc,e[2]))+' fill="'+(e[1]==='lic'?'#9e2a1f':e[1]==='mas'?'#5b6459':'#8a5600')+'"'+(e[1]==='sol'||e[1]==='mas'?' font-style="italic"':'')+(e[1]==='lic'?' font-weight="700"':'')+'>'+esc(e[0])+'</tspan>').join('')+'</text>'});
         }else{
           const por=Math.max(1,Math.floor((CW-34)/26)),y1=y+Math.min(70,RH-19),cab=Math.max(1,Math.floor((RH-(y1-y)+10)/26))*por;
           N.slice(0,N.length>cab?cab-1:cab).forEach((nm,k)=>{const cx=x+26+(k%por)*26,cy=y1+Math.floor(k/por)*26,tp=M[nm];
-            g+=tp==='sol'?'<circle cx="'+cx+'" cy="'+cy+'" r="8.5" fill="#ffffff" stroke="'+COL_L.sol+'" stroke-width="3"/>':'<circle cx="'+cx+'" cy="'+cy+'" r="10" fill="'+COL_L[tp]+'"/>'});
-          if(N.length>cab){const k=cab-1;g+=t(x+26+(k%por)*26,y1+6+Math.floor(k/por)*26,'+'+(N.length-cab+1),' text-anchor="middle" font-size="16" font-weight="700" fill="#5b6459"')}
+            g+=tp==='sol'?'<circle cx="'+cx+'" cy="'+cy+'" r="8.5" fill="#ffffff" stroke="'+COL_L.sol+'" stroke-width="3"'+ap(kc,nm)+'/>':'<circle cx="'+cx+'" cy="'+cy+'" r="10" fill="'+COL_L[tp]+'"'+ap(kc,nm)+'/>'});
+          if(N.length>cab){const k=cab-1;g+=t(x+26+(k%por)*26,y1+6+Math.floor(k/por)*26,'+'+(N.length-cab+1),' text-anchor="middle" font-size="16" font-weight="700" fill="#5b6459"'+(inter?' class="pt"'+ac(kc):''))}
         }
       });
     });
@@ -2025,10 +2039,57 @@ function pLamina(P){
   return '<div class="card"><div class="row between"><div class="row"><button class="btn sm" data-a="lam-sem" data-d="-7">‹ Anterior</button><button class="btn sm'+(actual?' pri':'')+'" data-a="lam-sem" data-d="0">Esta semana</button><button class="btn sm" data-a="lam-sem" data-d="7">Siguiente ›</button></div>'+
     '<label class="chk"><input type="checkbox" data-a-change="lam-nom"'+(S.lamNom?' checked':'')+'> <span>Incluir nombres</span></label></div>'+
     (S.lamNom?'<div class="aviso">Con nombres, la lámina muestra quién tiene licencia médica, que es información de salud del personal. Úsala solo con el equipo directivo; no la publiques en murales ni en grupos.</div>':'')+
-    '<div id="lamina" class="lamina">'+svgLamina(P,l,S.lamNom)+'</div>'+
+    '<div id="lamina" class="lamina">'+svgLamina(P,l,S.lamNom,true)+'<div id="lam-tip" class="lam-tip" role="tooltip" hidden></div></div>'+
+    '<p class="small muted">'+(AND||(window.matchMedia&&matchMedia('(hover: none)').matches)?'Toca':'Pasa el mouse sobre')+' un punto para ver quién es, una casilla para ver el detalle, o el nombre de un estamento para ver quiénes lo integran.</p>'+
     '<div class="row"><button class="btn pri" data-a="lam-png">'+ic('down')+'Descargar imagen</button>'+(AND?'<button class="btn" data-a="lam-compartir">'+ic('send')+'Compartir imagen</button>':'<button class="btn" data-a="lam-imprimir">Imprimir</button>')+'<button class="btn" data-a="lam-wa">'+ic('send')+'Resumen por WhatsApp</button></div>'+
     '<p class="small muted">Cuenta licencias y permisos de la planilla (también los registrados aquí que aún no se anotan). No incluye horas compensatorias ni permisos rechazados.</p></div>';
 }
+let LAM=null;
+function detLam(k,n){const p=k.split('|');return (LAM&&LAM.A.det[k+'|'+n])||{tipo:LAM.A.C[p[0]][+p[1]][+p[2]][n]}}
+function lineaLam(k,n,corto){
+  const d=detLam(k,n),f=LAM.A.ficha[nrm(n)],tipo=d.tipo==='lic'?'Licencia médica':d.tipo==='sol'?(d.que||'Permiso')+' · por autorizar':(d.que||'Permiso');
+  const j=nrm(d.jornada),mj=/manana/.test(j)?'medio día, mañana':/tarde/.test(j)?'medio día, tarde':'';
+  return '<b>'+esc(n)+'</b>'+(corto?'':(f?'<br><span class="muted">'+esc([f.cargo,f.estamento].filter(Boolean).join(' · '))+'</span>':''))+
+    '<br><i class="pt-'+d.tipo+'"></i>'+esc(tipo)+' · '+rango(d.ini,d.fin)+(mj?' · '+mj:'')+(corto?'':(d.estado&&d.tipo!=='sol'?' · '+esc(d.estado):'')+(d.reemplazo?'<br>Reemplazo: '+esc(d.reemplazo):'')+(d.pend?'<br><span class="muted">Registrado aquí; aún no se anota en la planilla.</span>':''));
+}
+function tituloCelda(k){const p=k.split('|'),g=GRUPOS_L.find(x=>x[0]===p[0]),d=LAM.A.dias[+p[1]],dd=new Date(d+'T12:00:00');return DIAS[dd.getDay()].replace(/^./,c=>c.toUpperCase())+' '+dd.getDate()+' · '+(+p[2]?'Tarde':'Mañana')+' · '+(g?g[1]:'')}
+function nombresCelda(k){const p=k.split('|'),M=LAM.A.C[p[0]][+p[1]][+p[2]];return Object.keys(M).sort((a,b)=>PRIO_L[M[b]]-PRIO_L[M[a]]||a.localeCompare(b))}
+function globoLam(el){
+  const tip=$('#lam-tip'),box=$('#lamina');if(!tip||!box||!LAM)return;
+  if(!el){tip.hidden=true;return}
+  const k=el.getAttribute('data-c'),n=el.getAttribute('data-p'),g=el.getAttribute('data-g');let h='';
+  if(n&&k)h=lineaLam(k,n);
+  else if(k){const N=nombresCelda(k);h='<b>'+esc(tituloCelda(k))+'</b>'+N.slice(0,8).map(x=>'<br>'+lineaLam(k,x,true).replace(/^<b>/,'<b class="nm">')).join('')+(N.length>8?'<br><span class="muted">y '+(N.length-8)+' más.</span>':'')+'<br><span class="muted">Haz clic para ver el detalle.</span>'}
+  else if(g){const L=LAM.A.miem[g]||[];h='<b>'+esc((GRUPOS_L.find(x=>x[0]===g)||[])[1]||'')+'</b><br>'+(g==='otro'?'Personas que aparecen en Permisos o Licencias pero no en la hoja «Funcionarios».':L.length+(L.length===1?' persona':' personas')+' según la planilla.')+'<br><span class="muted">Haz clic para ver quiénes son.</span>'}
+  if(!h){tip.hidden=true;return}
+  tip.innerHTML=h;tip.hidden=false;
+  const rb=box.getBoundingClientRect(),re=el.getBoundingClientRect(),tw=tip.offsetWidth,th=tip.offsetHeight;
+  let left=re.left-rb.left+box.scrollLeft+re.width/2-tw/2,top=re.top-rb.top-th-8;
+  left=Math.max(box.scrollLeft+4,Math.min(left,box.scrollLeft+box.clientWidth-tw-4));
+  if(top<4)top=re.bottom-rb.top+8;
+  tip.style.left=left+'px';tip.style.top=top+'px';
+}
+function hojaCeldaLam(k){
+  const N=nombresCelda(k);
+  hoja('<h2>'+esc(tituloCelda(k))+'</h2><div class="lista">'+N.map(n=>'<div class="item '+(LAM.A.C[k.split('|')[0]][+k.split('|')[1]][+k.split('|')[2]][n]==='lic'?'warn':'ev')+'"><div class="cuerpo"><div class="small">'+lineaLam(k,n)+'</div></div><div class="acc">'+(LAM.A.ficha[nrm(n)]?'<button class="btn sm" data-a="func-ver" data-n="'+esc(LAM.A.ficha[nrm(n)].nombre)+'">Ficha</button>':'')+'</div></div>').join('')+'</div><div class="row"><button class="btn" data-a="cerrar-hoja">Cerrar</button></div>');
+}
+function hojaGrupoLam(g){
+  const A=LAM.A,nom=(GRUPOS_L.find(x=>x[0]===g)||[])[1]||'',L=(A.miem[g]||[]).slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  let h='<h2>'+esc(nom)+(g!=='otro'?' ('+L.length+')':'')+'</h2>';
+  if(g==='otro'){
+    const s={};A.C.otro.forEach(d=>d.forEach(m=>Object.keys(m).forEach(n=>{s[n]=1})));
+    h+='<p class="small">Aparecen en las hojas Permisos o Licencias, pero su nombre no coincide con ninguno de la hoja «Funcionarios». Suele ser una diferencia de escritura (tildes, un segundo nombre). Corrígelo en la planilla para que cuenten en su estamento.</p><div class="lista">'+Object.keys(s).sort().map(n=>'<div class="item"><div class="cuerpo"><span class="tit">'+esc(n)+'</span></div></div>').join('')+'</div>';
+  }else{
+    h+='<p class="small">El estamento se toma de la columna <b>«Estamento»</b> de la hoja <b>«Funcionarios»</b> de tu planilla: «Directivo» va a Equipo directivo, «Docente» a Docentes y «Asistente de la educación» a Asistentes. Solo si esa columna está vacía se deduce del cargo. Para cambiar a alguien de grupo, corrígelo en la planilla.</p>'+
+      '<div class="lista">'+(L.length?L.map(f=>'<div class="item"><div class="cuerpo"><button class="tit" data-a="func-ver" data-n="'+esc(f.nombre)+'">'+esc(f.nombre)+'</button><div class="small muted">'+esc(f.cargo||'Sin cargo registrado')+' · '+esc(origenEst(f))+'</div></div></div>').join(''):'<p class="muted">Nadie en este grupo.</p>')+'</div>';
+    if(g==='dir'){
+      const raros=P_RAROS(A);
+      if(raros.length)h+='<div class="aviso">Estos cargos parecen directivos, pero en la planilla figuran con otro estamento. Revísalos: '+raros.map(f=>esc(f.nombre)+' ('+esc(f.cargo)+', '+esc(f.estamento||'sin estamento')+')').join('; ')+'.</div>';
+    }
+  }
+  hoja(h+'<div class="row"><button class="btn" data-a="cerrar-hoja">Cerrar</button></div>');
+}
+function P_RAROS(A){return ['doc','asi','otro'].flatMap(g=>(A.miem[g]||[]).filter(f=>RE_DIR.test(nrm(f.cargo))))}
 async function lamArchivo(){
   const P=personal();if(!P)return null;const l=S.semL||lunesDe(hoyISO());
   return {blob:await pngLamina(svgLamina(P,l,S.lamNom),1.5),nombre:'Ausencias_personal_'+l+(S.lamNom?'_con_nombres':'')+'.png'};
@@ -2340,6 +2401,8 @@ const ACC={
   'drive-usar':b=>{const f=(S.drvRes||[])[Number(b.dataset.i)];if(!f)return;S.docBorr={nombre:f.title.replace(/\.(docx?|pdf|xlsx?|pptx?|odt)$/i,''),url:urlLimpia(f.viewUrl)};S.tab='docs';cerrarHoja();render();toast('Indica la fecha del aviso y agrégalo.')},
   'crear-avisos':()=>crearAvisos(),
   'tab-p':b=>{S.tabP=b.dataset.t;S.busP='';render()},
+  'lam-ver':b=>{globoLam(null);if(LAM)hojaCeldaLam(b.getAttribute('data-c'))},
+  'lam-grupo':b=>{globoLam(null);if(LAM)hojaGrupoLam(b.getAttribute('data-g'))},
   'lam-sem':b=>{const d=Number(b.dataset.d)||0,h=lunesDe(hoyISO());S.semL=d?masDias(S.semL||h,d):h;render()},
   'lam-png':async()=>{try{const a=await lamArchivo();if(!a)return;if(S.dl&&S.dl.save){await S.dl.save({filename:a.nombre,data:a.blob})}else{const u=URL.createObjectURL(a.blob),e=document.createElement('a');e.href=u;e.download=a.nombre;document.body.appendChild(e);e.click();e.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}toast(AND?'Imagen guardada en la carpeta Descargas del teléfono.':'Imagen descargada.')}catch(e){if(e&&e.code==='declined')return;toast('No se pudo crear la imagen.')}},
   'lam-compartir':async()=>{try{const a=await lamArchivo();if(!a||!AND)return;if(!AND.archivo(a.nombre,'image/png',await aBase64(a.blob),true))toast('No se pudo compartir la imagen.')}catch(e){toast('No se pudo crear la imagen.')}},
@@ -2459,6 +2522,14 @@ const ACC={
 let confirmarFn=null;
 function confirmar(msg,fn){confirmarFn=fn;hoja('<h2>'+esc(msg)+'</h2><div class="row"><button class="btn pri" data-a="confirmar-si">Sí, eliminar</button><button class="btn" data-a="cerrar-hoja">Cancelar</button></div>')}
 
+document.addEventListener('mouseover',e=>{
+  const t=e.target;if(!t||!t.closest)return;
+  if(!t.closest('#lamina')){const tip=$('#lam-tip');if(tip&&!tip.hidden&&!t.closest('#lam-tip'))tip.hidden=true;return}
+  if(t.closest('#lam-tip'))return;
+  globoLam(t.closest('[data-p]')||t.closest('[data-c]')||t.closest('[data-g]'));
+});
+document.addEventListener('focusin',e=>{const t=e.target;if(t&&t.closest&&t.closest('#lamina'))globoLam(t.closest('[data-c],[data-g]'))});
+document.addEventListener('keydown',e=>{const t=e.target;if((e.key==='Enter'||e.key===' ')&&t&&t.getAttribute&&t.closest&&t.closest('#lamina')&&t.getAttribute('data-a')){e.preventDefault();const f=ACC[t.getAttribute('data-a')];if(f)f(t)}});
 document.addEventListener('click',e=>{
   const b=e.target.closest('[data-a]');if(!b)return;
   if(b.dataset.a==='cerrar-hoja-bg'){if(e.target===b)cerrarHoja();return}
@@ -2541,7 +2612,7 @@ async function capacidades(){
 }
 /* Detecta si la aplicación está abierta en varias ventanas o pestañas del mismo navegador:
    cada una mantiene su propia conexión con la nube, y muchas a la vez pueden trabar la sincronización. */
-const VERSION_APP='27-11-2026';
+const VERSION_APP='28-11-2026';
 const Instancias={id:Math.random().toString(36).slice(2),otras:{},
   iniciar(){
     try{
