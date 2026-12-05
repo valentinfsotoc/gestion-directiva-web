@@ -780,6 +780,7 @@ const Store={modo:'sesion',db:null,uidv:null,user:null,t:{},cola:{},
       return;
     }
     if(this.modo==='local')Sync.alGuardar(k);
+    if(LISTAS_CAL.indexOf(k)>=0)publicarCal();
     if(this.modo==='local'){try{localStorage.setItem('gd_'+k,JSON.stringify(v==null?null:v))}catch(e){toast('No se pudo guardar en este dispositivo.')}}
     pintarEstado();
   }
@@ -892,6 +893,9 @@ function specDe(k,id,i){
 }
 function btnCal(k,id,i){
   const sp=specDe(k,id,i);if(!sp||!sp.fecha)return '';
+  if(sp.obj.gcal){const cc=calCfg();if(cc&&editadoG(sp.obj)&&!sp.obj.grec){const p2=pillCal(k,id,i,sp);if(p2)return p2}
+    return '<span class="pill n" title="Viene del Google Calendar de '+esc(sp.obj.gcuenta||'')+'">Desde Google Calendar</span>'}
+  const pc=pillCal(k,id,i,sp);if(pc)return pc;
   if(sp.obj.enCal)return '<span class="pill ok" title="Creado en «'+esc(sp.obj.enCal)+'»">En calendario</span>';
   if(AND)return '<button class="btn sm ico" data-a="cal-android" data-k="'+k+'" data-id="'+id+'" data-i="'+(i==null?'':i)+'" title="Agregar al calendario del teléfono" aria-label="Agregar al calendario del teléfono">'+ic('cal')+'</button>';
   const d=dest(sp.cal),n=d?d.nombre:'Google Calendar';
@@ -1059,7 +1063,7 @@ function vPerfil(){
   htmlCals()+'<div class="card"><h2>Oficios</h2><div class="grid2"><label class="f"><span>Próximo N° de oficio de este año</span>'+inp('perfil','siguienteOficio',P.siguienteOficio,'type="number" min="1" data-num="1"')+'</label></div><label class="f"><span>Destinatarios frecuentes (uno por línea: NOMBRE | CARGO)</span><textarea data-ctx="perfil" data-bind="destinatarios" data-parse="dest">'+esc((P.destinatarios||[]).map(d=>d.nombre+' | '+d.cargo).join('\n'))+'</textarea></label></div>'+
   '<div class="card"><h2>Actas</h2><label class="f"><span>Tipos de reunión (separados por coma)</span><input data-ctx="perfil" data-bind="tiposActa" data-parse="comas" value="'+esc((P.tiposActa||[]).join(', '))+'"></label><label class="f"><span>Áreas de los temas a abordar (separadas por coma)</span><input data-ctx="perfil" data-bind="areas" data-parse="comas" value="'+esc((P.areas||[]).join(', '))+'"></label><label class="f"><span>Nómina de participantes (uno por línea)</span><textarea data-ctx="perfil" data-bind="nomina" data-parse="lineas" style="min-height:180px">'+esc((P.nomina||[]).join('\n'))+'</textarea></label></div>'+
   '<div class="card"><h2>Contactos de WhatsApp</h2><label class="f"><span>Uno por línea: Nombre | número con código de país</span><textarea data-ctx="perfil" data-bind="contactos" data-parse="contactos" style="min-height:90px" placeholder="María Pérez | +56 9 1234 5678">'+esc((P.contactos||[]).map(c=>c.nombre+' | '+c.telefono).join('\n'))+'</textarea></label></div>'+
-  htmlSync()+htmlPuente()+htmlLibros()+'<p class="small muted">Versión de la aplicación: '+(AND&&AND.version?esc(AND.version())+' · ':'')+VERSION_APP+'</p><div class="card"><h2>Respaldo</h2><p class="small muted">'+(Store.modo==='cuenta'?'Tus datos se guardan en tu cuenta y solo tú puedes verlos.':Store.modo==='local'?(AND?'Tus datos se guardan solo en este teléfono. Exporta un respaldo con frecuencia; queda en la carpeta Descargas.':'Tus datos se guardan solo en este navegador. Exporta un respaldo con frecuencia.'):'En esta vista no hay guardado: exporta un respaldo antes de cerrar.')+'</p><div class="row"><button class="btn" data-a="exportar">'+ic('down')+'Exportar respaldo</button><label class="btn">Importar respaldo<input type="file" accept=".json,application/json" data-import="1" hidden></label>'+(hayEjemplos()?'<button class="btn" data-a="borrar-ejemplos">Borrar ejemplos</button>':'')+'</div></div>';
+  htmlSync()+htmlPuente()+htmlCalAuto()+htmlLibros()+'<p class="small muted">Versión de la aplicación: '+(AND&&AND.version?esc(AND.version())+' · ':'')+VERSION_APP+'</p><div class="card"><h2>Respaldo</h2><p class="small muted">'+(Store.modo==='cuenta'?'Tus datos se guardan en tu cuenta y solo tú puedes verlos.':Store.modo==='local'?(AND?'Tus datos se guardan solo en este teléfono. Exporta un respaldo con frecuencia; queda en la carpeta Descargas.':'Tus datos se guardan solo en este navegador. Exporta un respaldo con frecuencia.'):'En esta vista no hay guardado: exporta un respaldo antes de cerrar.')+'</p><div class="row"><button class="btn" data-a="exportar">'+ic('down')+'Exportar respaldo</button><label class="btn">Importar respaldo<input type="file" accept=".json,application/json" data-import="1" hidden></label>'+(hayEjemplos()?'<button class="btn" data-a="borrar-ejemplos">Borrar ejemplos</button>':'')+'</div></div>';
 }
 
 /* ============ texto con formato simple ============ */
@@ -1315,7 +1319,8 @@ function hojaEvento(e,nuevo,deNota,adjNuevos){
     '<div class="grid3"><label class="f"><span>Fecha</span><input id="ev-f" type="date" value="'+esc(e.fecha)+'"></label><label class="f"><span>Hora</span><input id="ev-h" type="time" value="'+esc(e.hora)+'"></label><label class="f"><span>Duración (min)</span><input id="ev-d" type="number" min="5" step="5" value="'+esc(e.dur||60)+'"></label></div>'+
     '<label class="f"><span>Lugar</span><input id="ev-l" value="'+esc(e.lugar)+'"></label><label class="f"><span>Detalle</span><textarea id="ev-x" style="min-height:70px">'+esc(e.detalle)+'</textarea></label>'+
     '<div id="ev-adj">'+htmlAdj(S.evEd.adj,'ev')+'</div>'+selCal('ev-c',e.cal)+
-    (e.enCal?'<p class="small muted">Este evento ya se creó en «'+esc(e.enCal)+'». Los cambios que hagas aquí no se actualizan en Google Calendar.</p>':'')+
+    (e.gcal?'<p class="small muted">Viene del Google Calendar de '+esc(e.gcuenta||'')+'. '+(e.grec?'Es un evento que se repite: los cambios hazlos en Google Calendar.':calActivo('evento')?'Si lo cambias o eliminas aquí, también cambia allá.':'Los cambios que hagas aquí no se actualizan en Google Calendar.')+'</p>':
+     e.enCal?'<p class="small muted">Este evento ya se creó en «'+esc(e.enCal)+'». Los cambios que hagas aquí no se actualizan en Google Calendar.</p>':calActivo('evento')?'<p class="small muted">Se agenda solo en el Google Calendar de '+esc(calCfg().cuenta)+', y se actualiza ahí si lo cambias.</p>':'')+
     '<div class="row"><button class="btn pri" data-a="guardar-evento">Guardar</button><button class="btn" data-a="wa-evento-ed" title="Guarda el evento y lo envía por WhatsApp">'+ic('send')+'Guardar y enviar por WhatsApp</button>'+(nuevo?'':'<button class="btn" data-a="borrar-evento">'+ic('trash')+'Eliminar</button>')+'<button class="btn" data-a="cerrar-hoja">Cancelar</button></div>');
 }
 function eventoVacio(){return {id:nid(),titulo:'',fecha:hoyISO(),hora:'',dur:60,lugar:'',detalle:'',cal:'',enCal:''}}
@@ -1566,6 +1571,7 @@ const Sync={
     }
     lsS(k,S[k]==null?null:S[k]);this.refrescar();
     if(k==='puente'){cacheP=cacheR=null;Puente.preparar();Puente.publicar()}if(k==='correos'||k==='registros'){cacheP=null;Puente.publicar()}
+    if(LISTAS_CAL.indexOf(k)>=0)publicarCal();
   },
   refrescar(){
     aplicarTema();const a=document.activeElement;
@@ -1725,20 +1731,44 @@ const Puente={
     /* cada cuenta de correo conectada escribe sus propios canales: entrada_<cuenta> y estado_<cuenta> */
     Object.keys(idx).forEach(k=>{if(!idx[k])return;
       if(/^(entrada|estado)(_[0-9a-f]+)?$/.test(k)){if(idx[k]!==this.revs[k])this.bajar(k,idx[k])}
-      else if(/^libro_(personal|reporte)$/.test(k)){if(idx[k]!==this.revs[k]||!S.libros[k.slice(6)])this.bajar(k,idx[k])}});
+      else if(/^libro_(personal|reporte)$/.test(k)){if(idx[k]!==this.revs[k]||!S.libros[k.slice(6)])this.bajar(k,idx[k])}
+      else if(/^gcal_[0-9a-f]+$/.test(k)){if(idx[k]!==this.revs[k])this.bajar(k,idx[k])}});
   },
   async bajar(q,rev){
     (this.quiere=this.quiere||{})[q]=rev;   /* la última versión anunciada: si llega otra mientras se descarga, se vuelve a pedir */
     if(this['b_'+q])return;this['b_'+q]=true;let fallo=false;
     try{
       const j=await Sync.pedir(this.url(q));
-      if(j&&j.c){const d=descifrarCon(this.llave,j.c);if(q.indexOf('entrada')===0)this.recibir(d);else if(q.indexOf('libro_')===0)this.libro(q.slice(6),d);else this.acusar(d)}
+      if(j&&j.c){const d=descifrarCon(this.llave,j.c);if(q.indexOf('entrada')===0)this.recibir(d);else if(q.indexOf('libro_')===0)this.libro(q.slice(6),d);else if(q.indexOf('gcal_')===0)this.importar(d);else this.acusar(d)}
       this.revs[q]=rev;lsS('prevs',this.revs);
     }catch(e){fallo=true}
     this['b_'+q]=false;
     const otra=this.quiere[q];
     if(fallo)setTimeout(()=>{if(this.sec&&this.quiere[q]!==this.revs[q])this.bajar(q,this.quiere[q])},15000);
     else if(otra&&otra!==this.revs[q])this.bajar(q,otra);
+  },
+  /* eventos del Google Calendar de la cuenta elegida: se agregan, actualizan o quitan aquí */
+  importar(d){
+    const c=calCfg();if(!d||!Array.isArray(d.eventos)||!c||c.traer===false||String(d.cuenta||'').toLowerCase()!==c.cuenta)return;
+    const tb=(Sync.tomb||{}).eventos||{},vistos={},ahora=Date.now();let cambio=false;
+    /* lo que ya existe en la aplicación (por ejemplo, agregado antes a mano al calendario) no se duplica */
+    const ya=new Set();
+    S.eventos.forEach(e=>{if(!e.gcal)ya.add(nrm(e.titulo)+'|'+e.fecha)});
+    ['plazo','doc','cumple'].forEach(k=>(S[claveDe(k)]||[]).forEach(o=>{const sp=specDe(k,o.id);if(sp&&sp.fecha)ya.add(nrm(sp.titulo)+'|'+sp.fecha)}));
+    d.eventos.forEach(g=>{
+      if(!g||!g.id||!g.f)return;vistos[g.id]=1;
+      if(tb[g.id])return;   // se eliminó en la aplicación: no vuelve
+      const datos={titulo:String(g.t||'(sin título)'),fecha:g.f,hora:g.h||'',dur:Number(g.d)||60,lugar:g.l||'',detalle:g.x||''};
+      let e=S.eventos.find(x=>x.id===g.id);
+      if(!e){if(ya.has(nrm(datos.titulo)+'|'+datos.fecha))return;
+        e=Object.assign({id:g.id,cal:'',enCal:''},datos,{gcal:1,gcuenta:c.cuenta,gAct:g.u,grec:g.r?1:0,hasta:g.hasta||''});e.gH=huellaG(e);S.eventos.push(e);cambio=true;return}
+      if(e.gAct!==g.u){Object.assign(e,datos,{gAct:g.u,grec:g.r?1:0,hasta:g.hasta||''});e.gH=huellaG(e);cambio=true}
+    });
+    /* lo que se borró en Google Calendar (dentro del período revisado) se quita de la aplicación */
+    const antes=S.eventos.length;
+    S.eventos=S.eventos.filter(e=>!(e.gcal&&e.gcuenta===c.cuenta&&!vistos[e.id]&&e.fecha>=d.desde&&e.fecha<=d.hasta&&!editadoG(e)));
+    if(S.eventos.length!==antes)cambio=true;
+    if(cambio){Store.guardar('eventos');Sync.refrescar()}
   },
   /* planilla de Drive leída por el programa de Google */
   libro(rol,d){if(!d||!Array.isArray(d.hojas))return;S.libros[rol]=d;lsS('libro_'+rol,d);cacheP=cacheR=null;Sync.refrescar()},
@@ -1765,7 +1795,8 @@ const Puente={
     if(n||e){Store.guardar('correos');Sync.refrescar();this.publicar()}
     if(n)toast(n===1?'El borrador de respuesta ya está en Gmail.':'Los borradores de respuesta ya están en Gmail.');
     else if(e)toast('No se pudo crear el borrador: la conversación ya no está en Gmail.');
-    if(d&&d.cuenta){const av=lsG('pavisos')||{};av[String(d.cuenta)]=d.libros||null;lsS('pavisos',av);const pv=lsG('pver')||{};pv[String(d.cuenta)]=('libros' in d)?2:1;lsS('pver',pv)}
+    if(d&&d.cuenta){const av=lsG('pavisos')||{};av[String(d.cuenta)]=d.libros||null;lsS('pavisos',av);const pv=lsG('pver')||{};pv[String(d.cuenta)]=('cal' in d)?3:('libros' in d)?2:1;lsS('pver',pv);
+      if(d.cal){const pc=lsG('pcal')||{},cu=String(d.cuenta).toLowerCase(),ant=JSON.stringify(pc[cu]||null);pc[cu]={hechos:d.cal.hechos||{},err:d.cal.err||{}};if(JSON.stringify(pc[cu])!==ant){lsS('pcal',pc);Sync.refrescar()}}}
     let an=0,bo=0,fa=0;
     S.registros.forEach(r=>{if(r.estado!=='pendiente')return;const k=r.id+'|'+r.creado;if(hechas[k]){if(r.clase==='correo'){r.estado='borrador';bo++}else{r.estado='anotado';an++}}else if(err[k]){r.estado='error';fa++}});
     if(an||bo||fa){cacheP=null;Store.guardar('registros');Sync.refrescar();this.publicar()}
@@ -1784,7 +1815,9 @@ const Puente={
     const env=pend.filter(x=>x.clase==='correo').map(x=>({id:x.id,creado:x.creado,cuenta:x.cuenta||'',para:x.para,asunto:x.asunto,cuerpo:x.cuerpo,adjunto:x.adjunto||''})).sort(porId);
     if(reg.length)o.registros=reg;if(env.length)o.envios=env;
     if(L.personal||L.reporte||L.m)o.libros={personal:L.personal||'',reporte:L.reporte||'',m:L.m||0};
-    const j=JSON.stringify(o),vacio=!o.respuestas.length&&!reg.length&&!env.length&&!o.libros;
+    const ag=agendaCal();if(ag)o.cal=ag;
+    const cc=(S.puente||{}).cal;if(cc&&cc.m)o.calc={cuenta:cc.cuenta||'',traer:cc.traer!==false,m:cc.m};
+    const j=JSON.stringify(o),vacio=!o.respuestas.length&&!reg.length&&!env.length&&!o.libros&&!o.cal&&!o.calc;
     if(vacio&&this.revs.salida===undefined)return;
     if(this.revs.leg&&j===this.revs.salida)return;   /* «leg»: una vez actualizada la app, reenvía lo pendiente también por el canal común */
     try{
@@ -1816,6 +1849,80 @@ function htmlCorreosHoy(){
 function htmlCorreosAgenda(){
   const L=correosVisibles();if(!L.length)return Puente.activo()?'<div class="aviso info">Puente de correo activado. Aquí aparecerán los correos que tengan la etiqueta «Gestión Directiva» en Gmail.</div>':'';
   return '<div class="card"><h2>Correo</h2><div class="lista">'+L.slice(0,25).map(filaCorreo).join('')+'</div></div>';
+}
+/* ============ Google Calendar automático: el programa de Google agenda en la cuenta elegida ============ */
+const TIPOS_CAL=[['evento','Eventos'],['plazo','Plazos (requerimientos y respuestas a oficios)'],['acuerdo','Acuerdos de actas'],['doc','Avisos de documentos'],['cumple','Cumpleaños']];
+const LISTAS_CAL=['eventos','plazos','oficios','actas','docs','cumples'];
+function calCfg(){const c=(S.puente||{}).cal;return c&&c.cuenta&&Puente.activo()?c:null}
+/* eventos que vienen del Google Calendar (agregados allá por ti, por Hark u otra persona) */
+function huellaG(e){return hashTxt(JSON.stringify([e.titulo||'',e.fecha||'',e.hora||'',Number(e.dur)||60,e.lugar||'',e.detalle||'']))}
+function editadoG(e){return !!(e&&e.gcal&&e.gH&&huellaG(e)!==e.gH)}
+function tipoCal(k){return k==='oficio'?'plazo':k}
+function calActivo(k){const c=calCfg();return !!(c&&(c.tipos||{})[tipoCal(k)])}
+function hashTxt(s){let h=5381;for(let i=0;i<s.length;i++)h=((h<<5)+h+s.charCodeAt(i))|0;return (h>>>0).toString(36)}
+function claveCal(k,id,i){return k==='acuerdo'?'acuerdo:'+id+':'+i:k+':'+id}
+function calConf(cuenta){return ((lsG('pcal')||{})[String(cuenta||'').toLowerCase()])||{hechos:{},err:{}}}
+/* lo que se manda al programa de Google por cada registro */
+function lineaCal(k,sp,key,mm){
+  const g=sp.obj&&sp.obj.gcal;   // vino de Google Calendar: se corrige allá mismo, sin marca ni aviso nuevo
+  const e={k:key,mm:mm||0,t:String(sp.titulo||'').slice(0,250),f:sp.fecha,h:sp.hora||'',d:Number(sp.dur)||60,l:sp.lugar||'',
+    x:g?String(sp.detalle||''):(sp.detalle?sp.detalle+'\n\n':'')+'Registrado en Gestión Directiva.',a:!!sp.anual,r:(g||sp.hora||k==='cumple')?0:900};
+  const base=Object.assign({},e,{k:'',mm:0});if(e.a)base.f=String(e.f).slice(5);   // una serie anual no cambia al pasar el año
+  e.hs=hashTxt(JSON.stringify(base));return e;
+}
+function incluibleCal(sp,o,lim){return !!(sp&&sp.fecha&&o&&!o.ejemplo&&!o.enCal&&(sp.anual||sp.fecha>=lim))}
+function agendaCal(){
+  const c=calCfg();if(!c)return null;const T=c.tipos||{},lim=masDias(hoyISO(),-7),L=[],B=[];
+  const add=(k,id,i,o,mm)=>{const sp=specDe(k,id,i);if(incluibleCal(sp,o,lim))L.push(lineaCal(k,sp,claveCal(k,id,i),mm))};
+  if(T.evento)S.eventos.forEach(e=>{if(e.gcal&&(e.grec||!editadoG(e)))return;add('evento',e.id,null,e,e._m)});
+  if(T.plazo){S.plazos.forEach(p=>add('plazo',p.id,null,p,p._m));S.oficios.forEach(o=>{if(o.estado==='enviado'&&o.plazoRespuesta)add('oficio',o.id,null,o,o._m)})}
+  if(T.acuerdo)S.actas.forEach(a=>(a.acuerdos||[]).forEach((x,i)=>{if(x&&x.texto&&!a.ejemplo)add('acuerdo',a.id,i,x,a._m)}));
+  if(T.doc)S.docs.forEach(d=>add('doc',d.id,null,d,d._m));
+  if(T.cumple)S.cumples.forEach(x=>add('cumple',x.id,null,x,x._m));
+  /* lo ya agendado cuyo registro se eliminó, o quedó sin fecha: se borra del calendario */
+  Object.keys(calConf(c.cuenta).hechos||{}).forEach(key=>{const m=borradoCal(key);if(m)B.push({k:key,mm:m,del:true})});
+  /* un evento traído de Google y eliminado aquí también se borra allá */
+  const tb=(Sync.tomb||{}).eventos||{},lim2=Date.now()-30*864e5;
+  Object.keys(tb).forEach(id=>{if(id.indexOf('gc_')===0&&tb[id]>lim2&&!B.some(b=>b.k==='evento:'+id))B.push({k:'evento:'+id,mm:tb[id],del:true})});
+  return {cuenta:c.cuenta,items:L,borrar:B};
+}
+/* devuelve la hora del borrado (para que gane al dato más antiguo) o 0 si el registro sigue vigente.
+   Solo cuenta como borrado lo que tiene marca de eliminación: un registro que este dispositivo aún no recibe no se toca. */
+function borradoCal(key){
+  const p=key.split(':'),k=p[0],id=p[1],lista={evento:'eventos',plazo:'plazos',oficio:'oficios',acuerdo:'actas',doc:'docs',cumple:'cumples'}[k];if(!lista)return 0;
+  const o=(S[lista]||[]).find(x=>x.id===id);
+  if(!o)return ((Sync.tomb||{})[lista]||{})[id]||0;
+  if(k==='acuerdo'){const c=(o.acuerdos||[])[Number(p[2])];return (!c||!c.texto||!c.plazo)?(o._m||1):0}
+  if(k==='oficio'&&(o.estado!=='enviado'||!o.plazoRespuesta))return o._m||1;   // ya respondido: se quita «Respuesta pendiente»
+  const sp=specDe(k,id);return (!sp||!sp.fecha)?(o._m||1):0;
+}
+function estadoCal(key,hs){const c=calCfg();if(!c)return '';const s=calConf(c.cuenta);if((s.err||{})[key])return 'error';return (s.hechos||{})[key]===hs?'ok':'pend'}
+function pillCal(k,id,i,sp){
+  const c=calCfg();if(!c||!calActivo(k)||!incluibleCal(sp,sp.obj&&(k==='acuerdo'?Object.assign({},sp.obj,{ejemplo:(S.actas.find(a=>a.id===id)||{}).ejemplo}):sp.obj),masDias(hoyISO(),-7)))return '';
+  const key=claveCal(k,id,i),e=lineaCal(k,sp,key,0),st=estadoCal(key,e.hs);
+  if(st==='ok')return '<span class="pill ok" title="Agendado en el Google Calendar de '+esc(c.cuenta)+'">En Google Calendar</span>';
+  if(st==='error')return '<span class="pill crit" title="'+esc('No se pudo agendar: '+((calConf(c.cuenta).err||{})[key]||''))+'">No se agendó</span>';
+  return '<span class="pill n" title="Se agendará en '+esc(c.cuenta)+' en los próximos minutos">Agendando…</span>';
+}
+let tPubCal=0;function publicarCal(){if(!calCfg())return;clearTimeout(tPubCal);tPubCal=setTimeout(()=>Puente.publicar(),1500)}
+function htmlCalAuto(){
+  if(!Sync.disponible()||!Puente.activo())return '';
+  const c=(S.puente||{}).cal||{},L=Puente.cuentas().map(x=>String(x.cuenta).toLowerCase()),T=c.tipos||{},pv=lsG('pver')||{};
+  const cuentas=Array.from(new Set(L.concat(c.cuenta?[c.cuenta]:[])));
+  let est='';
+  if(c.cuenta){
+    const ag=agendaCal()||{items:[]},s=calConf(c.cuenta),ok=ag.items.filter(e=>(s.hechos||{})[e.k]===e.hs).length,er=ag.items.filter(e=>(s.err||{})[e.k]).length,pe=ag.items.length-ok-er;
+    est='<p class="small"><b>'+ok+'</b> en el calendario · <b>'+pe+'</b> en espera'+(er?' · <b style="color:#9e2a1f">'+er+' con error</b>':'')+'</p>'+
+      (L.indexOf(c.cuenta)<0?'<div class="aviso">La cuenta '+esc(c.cuenta)+' no tiene el programa de Google instalado (o aún no ha hecho su primera revisión).</div>':
+       (pv[c.cuenta]||0)<3?'<div class="aviso">El programa de Google de '+esc(c.cuenta)+' es anterior a esta función. Reemplázalo por el PuenteCorreo nuevo y ejecuta «instalar»: pedirá permiso para Google Calendar.</div>':'')+
+      ((s.err||{})._traer?'<div class="aviso">'+esc(s.err._traer)+'</div>':'')+
+      (er?'<p class="small muted">Los que no se pudieron agendar se reintentan cada hora. Pasa el mouse (o mantén presionado) sobre «No se agendó» para ver el motivo.</p>':'');
+  }
+  return '<div class="card"><h2>Google Calendar automático</h2><p class="small muted">El programa de Google que ya usas para el correo crea los eventos directamente en el calendario de la cuenta que elijas, sin abrir nada. Si cambias un registro aquí, se actualiza en el calendario; si lo eliminas, se borra. Se agenda desde la semana pasada en adelante. Los ejemplos no se agendan, ni lo que ya agregaste antes a mano.</p>'+
+    '<label class="f"><span>Agendar en la cuenta</span><select data-a-change="cal-cuenta"><option value="">No agendar automáticamente</option>'+cuentas.map(x=>'<option'+(x===c.cuenta?' selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>'+
+    (c.cuenta?'<div class="grid2">'+TIPOS_CAL.map(t=>'<label class="chk"><input type="checkbox" data-a-change="cal-tipo" value="'+t[0]+'"'+(T[t[0]]?' checked':'')+'> <span>'+t[1]+'</span></label>').join('')+'</div>'+
+      '<label class="chk" style="margin-top:.6rem"><input type="checkbox" data-a-change="cal-traer"'+(c.traer!==false?' checked':'')+'> <span><b>Traer a la aplicación</b> lo que se agregue en ese Google Calendar (por ti, por Hark u otro asistente conectado a esa cuenta). Si lo cambias o eliminas aquí, también cambia allá.</span></label>'+
+      (c.traer!==false?'<p class="small muted">'+S.eventos.filter(e=>e.gcal&&e.gcuenta===c.cuenta).length+' eventos traídos desde Google Calendar (de la semana pasada a 4 meses más).</p>':'')+est:'')+'</div>';
 }
 function htmlPuente(){
   if(!Sync.disponible())return '';
@@ -2449,8 +2556,9 @@ const ACC={
     const c=$('#ev-c'),datos={titulo:t,fecha:f,hora:$('#ev-h').value,dur:Number($('#ev-d').value)||60,lugar:$('#ev-l').value.trim(),detalle:$('#ev-x').value.trim(),cal:c?c.value:''};
     datos.adjuntos=ed.adj||[];(ed.quitados||[]).forEach(id=>{try{AND&&AND.borrarAdjunto&&AND.borrarAdjunto(id)}catch(x){}});ed.nuevos=[];
     const e=S.eventos.find(x=>x.id===ed.id),estaba=!!(e&&e.enCal);if(e){Object.assign(e,datos);e.ejemplo=false}else S.eventos.push(Object.assign({id:ed.id,enCal:''},datos));
-    if(ed.deNota)S.nota='';Store.guardar('eventos');S.evEd=null;cerrarHoja();render();toast(estaba?'Evento guardado. En Google Calendar debes corregirlo aparte.':'Evento guardado.')},
-  'borrar-evento':()=>{const ed=S.evEd;if(!ed)return;confirmar('¿Eliminar este evento? Si ya está en Google Calendar, bórralo allí también.',()=>{(ed.adj||[]).forEach(a=>{try{if(adjAqui(a))AND.borrarAdjunto(a.id)}catch(x){}});S.eventos=S.eventos.filter(x=>x.id!==ed.id);S.evEd=null;Store.guardar('eventos');render()})},
+    if(ed.deNota)S.nota='';Store.guardar('eventos');S.evEd=null;cerrarHoja();render();toast(estaba?'Evento guardado. En Google Calendar debes corregirlo aparte.':calActivo('evento')&&!(e&&e.grec)?'Evento guardado. Se actualiza en Google Calendar en unos minutos.':'Evento guardado.')},
+  'borrar-evento':()=>{const ed=S.evEd;if(!ed)return;const e0=S.eventos.find(x=>x.id===ed.id)||{},auto=calActivo('evento')&&!e0.enCal&&!(e0.gcal&&e0.grec);
+    confirmar(auto?'¿Eliminar este evento? También se borra del Google Calendar de '+calCfg().cuenta+'.':'¿Eliminar este evento? Si ya está en Google Calendar, bórralo allí también.',()=>{(ed.adj||[]).forEach(a=>{try{if(adjAqui(a))AND.borrarAdjunto(a.id)}catch(x){}});S.eventos=S.eventos.filter(x=>x.id!==ed.id);S.evEd=null;Store.guardar('eventos');render()})},
   'acta-de-evento':b=>{const e=S.eventos.find(x=>x.id===b.dataset.id);if(!e)return;const a=nuevaActaObj(),m=(S.perfil.tiposActa||[]).find(x=>e.titulo.toLowerCase().indexOf(x.toLowerCase())>=0);if(m)a.tipo=m;a.fecha=e.fecha;a.inicio=e.hora||'';if(e.detalle)a.notas=e.detalle;S.actas.push(a);Store.guardar('actas');abrir('acta',a.id)},
   'nv-ia':b=>iaNota(b),
   'nv-evento':()=>{const t=String(S.nota||'').trim(),e=eventoVacio();e.titulo=t.split('\n')[0].slice(0,120);if(t.length>e.titulo.length)e.detalle=t;hojaEvento(e,true,true)},
@@ -2550,6 +2658,12 @@ document.addEventListener('change',e=>{
   if(el.dataset.aChange==='ver-frase'){const f=$('#sy-f');if(f)f.type=el.checked?'text':'password';return}
   if(el.dataset.aChange==='sem-r'){S.semR=el.value;render();return}
   if(el.dataset.aChange==='lam-nom'){S.lamNom=el.checked;render();return}
+  if(el.dataset.aChange==='cal-cuenta'){if(!S.puente)return;const v=String(el.value||'').toLowerCase(),ant=S.puente.cal||{};
+    S.puente.cal={cuenta:v,tipos:ant.tipos||{evento:true,plazo:true,acuerdo:true,doc:true,cumple:true},traer:ant.traer!==false,m:Date.now()};Store.guardar('puente');Puente.publicar();render();
+    toast(v?'Se agendará en '+v+'. Los eventos aparecen en el calendario en unos minutos.':'Ya no se agenda automáticamente. Lo que ya está en el calendario se mantiene.');return}
+  if(el.dataset.aChange==='cal-tipo'){if(!S.puente||!S.puente.cal)return;S.puente.cal=Object.assign({},S.puente.cal,{tipos:Object.assign({},S.puente.cal.tipos,{[el.value]:el.checked}),m:Date.now()});Store.guardar('puente');Puente.publicar();render();return}
+  if(el.dataset.aChange==='cal-traer'){if(!S.puente||!S.puente.cal)return;S.puente.cal=Object.assign({},S.puente.cal,{traer:el.checked,m:Date.now()});Store.guardar('puente');Puente.publicar();render();
+    toast(el.checked?'Lo que se agregue en Google Calendar llegará a la aplicación en unos minutos.':'Ya no se traen eventos nuevos desde Google Calendar.');return}
   if(el.dataset.aChange==='caldef'){S.perfil.calDefecto=el.value;Store.guardar('perfil');render();return}
   if(el.dataset.aChange==='ia-ok'){const x=actual();if(x&&el.checked){x.iaSinRevisar=false;Store.guardar(S.ed.t==='oficio'?'oficios':'actas');render()}return}
   if(el.dataset.img&&el.files&&el.files[0]){cargarImagen(el.files[0],el.dataset.img);return}
@@ -2612,7 +2726,7 @@ async function capacidades(){
 }
 /* Detecta si la aplicación está abierta en varias ventanas o pestañas del mismo navegador:
    cada una mantiene su propia conexión con la nube, y muchas a la vez pueden trabar la sincronización. */
-const VERSION_APP='28-11-2026';
+const VERSION_APP='05-12-2026';
 const Instancias={id:Math.random().toString(36).slice(2),otras:{},
   iniciar(){
     try{
